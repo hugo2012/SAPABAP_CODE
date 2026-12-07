@@ -1,0 +1,48 @@
+  METHOD generate_errorlog.
+    DATA: ls_loghandle TYPE balloghndl,
+          lt_loghandle TYPE bal_t_logh.
+* Create the log handle
+    CALL FUNCTION 'BAL_LOG_CREATE'
+      EXPORTING
+        i_s_log                 = is_log
+      IMPORTING
+        e_log_handle            = ls_loghandle
+      EXCEPTIONS
+        log_header_inconsistent = 1
+        OTHERS                  = 2.
+    IF sy-subrc <> 0.
+      CLEAR: ls_loghandle.
+    ENDIF.
+* Combine the messages into one log handle!
+    LOOP AT it_msg INTO DATA(ls_msg) WHERE msgty = 'E' OR msgty = 'W' OR msgty = 'A'.
+      CALL FUNCTION 'BAL_LOG_MSG_ADD'
+        EXPORTING
+          i_log_handle     = ls_loghandle
+          i_s_msg          = ls_msg
+        EXCEPTIONS
+          log_not_found    = 1
+          msg_inconsistent = 2
+          log_is_full      = 3
+          OTHERS           = 4.
+      IF sy-subrc <> 0.
+        CLEAR: ls_msg.
+      ELSE.
+        APPEND ls_loghandle TO lt_loghandle.          "#EC CI_APPEND_OK
+      ENDIF.
+    ENDLOOP.
+* Save the error log in the table !
+    CALL FUNCTION 'BAL_DB_SAVE'
+      EXPORTING
+        i_client         = sy-mandt
+        i_save_all       = 'X'
+        i_t_log_handle   = lt_loghandle
+      EXCEPTIONS
+        log_not_found    = 1
+        save_not_allowed = 2
+        numbering_error  = 3
+        OTHERS           = 4.
+    IF sy-subrc = 0.
+      CLEAR lt_loghandle.
+    ENDIF.
+
+  ENDMETHOD.
